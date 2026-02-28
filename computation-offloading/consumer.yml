@@ -1,0 +1,19 @@
+services:
+  consumer:
+    build:
+      context: .
+      dockerfile: ./jtasklet.Dockerfile
+    hostname: consumer-1
+    user: "1000:1000"
+    command: >
+      offload 
+      -v info
+      --tags edge 
+      --priority 1 
+      --task /tasks/dataset_10000.json 
+      --peers 48f925fba4107340aaeaa712703561b5f5844445b7748607d28314467346a90d
+      --broker 48f925fba4107340aaeaa712703561b5f5844445b7748607d28314467346a90d 
+      --super-peers ebe2b999bbe7c7e2a0ac58dd1f4c806eeb8a828a0807467579a4efe4be3f516f=195.37.209.24:22527
+    restart: always
+    volumes:
+      - ./experiment/consumer:/jtasklet

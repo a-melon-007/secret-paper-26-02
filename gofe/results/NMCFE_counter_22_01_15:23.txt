@@ -1,0 +1,3 @@
+N, #numClient, #vecLen, #coeff!=0, KeyGeneration, Encryption, DeriveKey, DecryptionWOSearch Time in Nanoseconds
+1 , 1 , 1 , 3 , 597875 , 338308.4 , 954433.4 , 3.2122332e+06 ;
+50 , 50 , 1 , 1326 , 1.0277675e+07 , 964133.4 , 4.71751334e+07 , 1.478495168e+08 ;
