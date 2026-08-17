@@ -1,4 +1,4 @@
-# Verifiable Noisy Multi-Input Functional Encryption for Privacy-Preserving Computation Offloading
+# VN-MIFE: Verifiable Noisy Multi-Input Functional Encryption for Private Computation Offloading
 
 This repository is a benchmarking of a secure noisy functional encryption scheme called VN-MIFE.
 It is implemented under go version 1.21.4. 

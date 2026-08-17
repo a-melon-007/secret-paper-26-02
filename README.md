@@ -1,4 +1,4 @@
-# VN-MIFE: Verifiable Noisy Multi-Input Functional Encryption for Privacy-Preserving Computation Offloading
+# VN-MIFE: Verifiable Noisy Multi-Input Functional Encryption for Private Computation Offloading
 
 ## Overview
 
