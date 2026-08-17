@@ -1,0 +1,36 @@
+# IDE files
+.idea/
+.vscode/
+
+# Go
+/bin/
+/pkg/
+*.exe
+*.exe~
+*.dll
+*.dylib
+*.so
+*.test
+*.out
+*.coverprofile
+coverage.*
+*.prof
+*.pprof
+
+# Go workspace/test cache
+.cache/
+
+# Gnuplot outputs (generated)
+*.png
+*.svg
+*.pdf
+*.eps
+*.ps
+*.gif
+*.tex
+*.tikz
+*.log
+
+vnmife-darwin-*
+vnmife-linux-*
+vnmife-windows-*
