@@ -1,0 +1,419 @@
+theory VN_MIFE_Malicious_Analyst_Minimal
+
+begin
+
+// Function signature and definition of the equational theory E
+
+functions: fadd/2, fkey/1, fst/1, h/1, pair/2, pk/1, sign/2, snd/1,
+           true/0, verify/3
+equations:
+    fst(<x.1, x.2>) = x.1,
+    snd(<x.1, x.2>) = x.2,
+    verify(sign(x.1, x.2), x.1, pk(x.2)) = true
+
+rule (modulo E) Setup:
+   [ Fr( ~skA ), Fr( ~skC ), Fr( ~skV ) ]
+  --[ Setup( ) ]->
+   [
+   !PkA( pk(~skA) ), !PkC( pk(~skC) ), !PkV( pk(~skV) ), !KeyA( ~skA ),
+   !KeyC( ~skC ), !KeyV( ~skV ), Out( <pk(~skA), pk(~skC), pk(~skV)> )
+   ]
+
+  /* has exactly the trivial AC variant */
+
+restriction Once_Setup:
+  "∀ #i #j. ((Setup( ) @ #i) ∧ (Setup( ) @ #j)) ⇒ (#i = #j)"
+  // safety formula
+
+  /*
+  expanded formula:
+  "∀ #i #j. ((Setup( ) @ #i) ∧ (Setup( ) @ #j)) ⇒ (#i = #j)"
+  */
+
+rule (modulo E) Corrupt_Analyst:
+   [ !KeyC( skC ) ] --[ RevealAnalyst( skC ) ]-> [ Out( skC ) ]
+
+  /* has exactly the trivial AC variant */
+
+restriction Static_Analyst_Corruption:
+  "∀ sk q d #i #j.
+    ((RevealAnalyst( sk ) @ #i) ∧ (ConsumerRequest( q, d ) @ #j)) ⇒
+    (#i < #j)"
+  // safety formula
+
+  /*
+  expanded formula:
+  "∀ sk q d #i #j.
+    ((RevealAnalyst( sk ) @ #i) ∧ (ConsumerRequest( q, d ) @ #j)) ⇒
+    (#i < #j)"
+  */
+
+rule (modulo E) Consumer_Query:
+   [
+   Fr( ~qid ), Fr( ~w1 ), Fr( ~w2 ), Fr( ~s ), Fr( ~rs ), !PkA( pkA ),
+   !PkC( pkC ), !PkV( pkV )
+   ]
+  --[
+  ConsumerRequest( ~qid,
+                   h(<~qid, pkC, pkV, <'P1', 'P2'>, <'L1', 'L2'>, <'1', '2'>, ~w1, ~w2>)
+  ),
+  QueryDigest( ~qid,
+               h(<~qid, pkC, pkV, <'P1', 'P2'>, <'L1', 'L2'>, <'1', '2'>, ~w1, ~w2>),
+               <~qid, pkC, pkV, <'P1', 'P2'>, <'L1', 'L2'>, <'1', '2'>, ~w1, ~w2>
+  )
+  ]->
+   [
+   Pending( ~qid,
+            h(<~qid, pkC, pkV, <'P1', 'P2'>, <'L1', 'L2'>, <'1', '2'>, ~w1, ~w2>),
+            <~qid, pkC, pkV, <'P1', 'P2'>, <'L1', 'L2'>, <'1', '2'>, ~w1, ~w2>, pkA,
+            pkC, pkV
+   ),
+   !Canonical( ~qid,
+               <~qid, pkC, pkV, <'P1', 'P2'>, <'L1', 'L2'>, <'1', '2'>, ~w1, ~w2>, ~s,
+               ~rs
+   ),
+   Out( <~qid, pkC, pkV, <'P1', 'P2'>, <'L1', 'L2'>, <'1', '2'>, ~w1, ~w2> )
+   ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Authority_Create:
+   [
+   In( <qid, pkC, pkV, ps, ls, cs, ws> ), Fr( ~v ), Fr( ~rv ),
+   !Canonical( qid, <qid, pkC, pkV, ps, ls, cs, ws>, s, rs ), !KeyA( skA )
+   ]
+  --[
+  AuthorityGenerated( qid, h(<qid, pkC, pkV, ps, ls, cs, ws>), fadd(s, ~v),
+                      fadd(rs, ~rv)
+  )
+  ]->
+   [
+   !AuthorityResponse( qid, <qid, pkC, pkV, ps, ls, cs, ws>,
+                       h(<qid, pkC, pkV, ps, ls, cs, ws>),
+                       <h(<qid, pkC, pkV, ps, ls, cs, ws>), 
+                        fkey(<qid, pkC, pkV, ps, ls, cs, ws>), fadd(rs, ~rv), ~v, ~rv>,
+                       sign(<h(<qid, pkC, pkV, ps, ls, cs, ws>), 
+                             fkey(<qid, pkC, pkV, ps, ls, cs, ws>), fadd(rs, ~rv), ~v, ~rv>,
+                            skA),
+                       fadd(s, ~v)
+   )
+   ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Authority_Replay:
+   [
+   In( <'repeat', Q> ), !AuthorityResponse( qid, Q, h(Q), MA, sigA, ystar )
+   ]
+  --[ AuthorityReplay( qid, h(Q), MA ) ]->
+   [ Out( <MA, sigA> ) ]
+
+  /* has exactly the trivial AC variant */
+
+restriction Unique_Authority_Per_Qid:
+  "∀ q d1 d2 y1 y2 R1 R2 #i #j.
+    ((AuthorityGenerated( q, d1, y1, R1 ) @ #i) ∧
+     (AuthorityGenerated( q, d2, y2, R2 ) @ #j)) ⇒
+    (#i = #j)"
+  // safety formula
+
+  /*
+  expanded formula:
+  "∀ q d1 d2 y1 y2 R1 R2 #i #j.
+    ((AuthorityGenerated( q, d1, y1, R1 ) @ #i) ∧
+     (AuthorityGenerated( q, d2, y2, R2 ) @ #j)) ⇒
+    (#i = #j)"
+  */
+
+rule (modulo E) Aggregator_Honest:
+   [
+   In( <qid, pkC, pkV, ps, ls, cs, ws> ),
+   !Canonical( qid, <qid, pkC, pkV, ps, ls, cs, ws>, s, rs ), !KeyV( skV )
+   ]
+  --[ HonestAggregator( qid, h(<qid, pkC, pkV, ps, ls, cs, ws>), <s, rs> )
+  ]->
+   [
+   Out( <<h(<qid, pkC, pkV, ps, ls, cs, ws>), s, rs>, 
+         sign(<h(<qid, pkC, pkV, ps, ls, cs, ws>), s, rs>, skV)>
+   )
+   ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Consumer_Accept:
+   [
+   Pending( qid, d, Q, pkA, pkC, pkV ),
+   In( <<d, z, fadd(rs, rvn), vn, rvn>, sigA, <d, fadd(s, vn)>, sigC, 
+        <d, s, rs>, sigV>
+   )
+   ]
+  --[
+  Eq( verify(sigA, <d, z, fadd(rs, rvn), vn, rvn>, pkA), true ),
+  Eq( verify(sigC, <d, fadd(s, vn)>, pkC), true ),
+  Eq( verify(sigV, <d, s, rs>, pkV), true ), Accept( qid, d, fadd(s, vn) )
+  ]->
+   [ Done( qid, d, fadd(s, vn) ), Out( <'accepted', qid, fadd(s, vn)> ) ]
+
+  /*
+  rule (modulo AC) Consumer_Accept:
+     [
+     Pending( qid, d, Q, pkA, pkC, pkV ),
+     In( <<d, z, fadd(rs, rvn), vn, rvn>, sigA, <d, fadd(s, vn)>, sigC, 
+          <d, s, rs>, sigV>
+     )
+     ]
+    --[
+    Eq( z.1, true ), Eq( z.2, true ), Eq( z.3, true ),
+    Accept( qid, d, fadd(s, vn) )
+    ]->
+     [ Done( qid, d, fadd(s, vn) ), Out( <'accepted', qid, fadd(s, vn)> ) ]
+    variants (modulo AC)
+    1. d     = d.20
+       pkA   = pkA.21
+       pkC   = pkC.22
+       pkV   = pkV.23
+       rs    = rs.25
+       rvn   = rvn.26
+       s     = s.27
+       sigA  = sigA.28
+       sigC  = sigC.29
+       sigV  = sigV.30
+       vn    = vn.31
+       z     = z.32
+       z.1   = verify(sigA.28, <d.20, z.32, fadd(rs.25, rvn.26), vn.31, rvn.26>,
+                      pkA.21)
+       z.2   = verify(sigC.29, <d.20, fadd(s.27, vn.31)>, pkC.22)
+       z.3   = verify(sigV.30, <d.20, s.27, rs.25>, pkV.23)
+    
+    2. d     = d.28
+       pkA   = pkA.29
+       pkC   = pkC.30
+       pkV   = pk(x.48)
+       rs    = rs.33
+       rvn   = rvn.34
+       s     = s.35
+       sigA  = sigA.36
+       sigC  = sigC.37
+       sigV  = sign(<d.28, s.35, rs.33>, x.48)
+       vn    = vn.39
+       z     = z.40
+       z.1   = verify(sigA.36, <d.28, z.40, fadd(rs.33, rvn.34), vn.39, rvn.34>,
+                      pkA.29)
+       z.2   = verify(sigC.37, <d.28, fadd(s.35, vn.39)>, pkC.30)
+       z.3   = true
+    
+    3. d     = d.29
+       pkA   = pk(x.47)
+       pkC   = pk(x.48)
+       pkV   = pk(x.49)
+       rs    = rs.34
+       rvn   = rvn.35
+       s     = s.36
+       sigA  = sign(<d.29, z.41, fadd(rs.34, rvn.35), vn.40, rvn.35>, x.47)
+       sigC  = sign(<d.29, fadd(s.36, vn.40)>, x.48)
+       sigV  = sign(<d.29, s.36, rs.34>, x.49)
+       vn    = vn.40
+       z     = z.41
+       z.1   = true
+       z.2   = true
+       z.3   = true
+    
+    4. d     = d.30
+       pkA   = pkA.31
+       pkC   = pk(x.49)
+       pkV   = pkV.33
+       rs    = rs.35
+       rvn   = rvn.36
+       s     = s.37
+       sigA  = sigA.38
+       sigC  = sign(<d.30, fadd(s.37, vn.41)>, x.49)
+       sigV  = sigV.40
+       vn    = vn.41
+       z     = z.42
+       z.1   = verify(sigA.38, <d.30, z.42, fadd(rs.35, rvn.36), vn.41, rvn.36>,
+                      pkA.31)
+       z.2   = true
+       z.3   = verify(sigV.40, <d.30, s.37, rs.35>, pkV.33)
+    
+    5. d     = d.30
+       pkA   = pkA.31
+       pkC   = pk(x.49)
+       pkV   = pk(x.50)
+       rs    = rs.35
+       rvn   = rvn.36
+       s     = s.37
+       sigA  = sigA.38
+       sigC  = sign(<d.30, fadd(s.37, vn.41)>, x.49)
+       sigV  = sign(<d.30, s.37, rs.35>, x.50)
+       vn    = vn.41
+       z     = z.42
+       z.1   = verify(sigA.38, <d.30, z.42, fadd(rs.35, rvn.36), vn.41, rvn.36>,
+                      pkA.31)
+       z.2   = true
+       z.3   = true
+    
+    6. d     = d.30
+       pkA   = pk(x.48)
+       pkC   = pkC.32
+       pkV   = pkV.33
+       rs    = rs.35
+       rvn   = rvn.36
+       s     = s.37
+       sigA  = sign(<d.30, z.42, fadd(rs.35, rvn.36), vn.41, rvn.36>, x.48)
+       sigC  = sigC.39
+       sigV  = sigV.40
+       vn    = vn.41
+       z     = z.42
+       z.1   = true
+       z.2   = verify(sigC.39, <d.30, fadd(s.37, vn.41)>, pkC.32)
+       z.3   = verify(sigV.40, <d.30, s.37, rs.35>, pkV.33)
+    
+    7. d     = d.30
+       pkA   = pk(x.48)
+       pkC   = pkC.32
+       pkV   = pk(x.50)
+       rs    = rs.35
+       rvn   = rvn.36
+       s     = s.37
+       sigA  = sign(<d.30, z.42, fadd(rs.35, rvn.36), vn.41, rvn.36>, x.48)
+       sigC  = sigC.39
+       sigV  = sign(<d.30, s.37, rs.35>, x.50)
+       vn    = vn.41
+       z     = z.42
+       z.1   = true
+       z.2   = verify(sigC.39, <d.30, fadd(s.37, vn.41)>, pkC.32)
+       z.3   = true
+    
+    8. d     = d.30
+       pkA   = pk(x.48)
+       pkC   = pk(x.49)
+       pkV   = pkV.33
+       rs    = rs.35
+       rvn   = rvn.36
+       s     = s.37
+       sigA  = sign(<d.30, z.42, fadd(rs.35, rvn.36), vn.41, rvn.36>, x.48)
+       sigC  = sign(<d.30, fadd(s.37, vn.41)>, x.49)
+       sigV  = sigV.40
+       vn    = vn.41
+       z     = z.42
+       z.1   = true
+       z.2   = true
+       z.3   = verify(sigV.40, <d.30, s.37, rs.35>, pkV.33)
+  */
+
+restriction Equality:
+  "∀ x y #i. (Eq( x, y ) @ #i) ⇒ (x = y)"
+  // safety formula
+
+  /*
+  expanded formula:
+  "∀ x y #i. (Eq( x, y ) @ #i) ⇒ (x = y)"
+  */
+
+rule (modulo E) Consumer_Abort:
+   [ Pending( qid, d, Q, pkA, pkC, pkV ) ]
+  --[ Abort( qid, d ) ]->
+   [ DoneAborted( qid, d ) ]
+
+  /* has exactly the trivial AC variant */
+
+lemma Output_Soundness:
+  all-traces
+  "∀ q d y #i.
+    (Accept( q, d, y ) @ #i) ⇒
+    (∃ ys R #j. (AuthorityGenerated( q, d, ys, R ) @ #j) ∧ (y = ys))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ q d y #i.
+  (Accept( q, d, y ) @ #i)
+ ∧
+  ∀ ys R #j. (AuthorityGenerated( q, d, ys, R ) @ #j) ∧ (y = ys) ⇒ ⊥"
+*/
+by sorry
+
+lemma Authority_Unique:
+  all-traces
+  "∀ q d1 d2 y1 y2 R1 R2 #i #j.
+    ((AuthorityGenerated( q, d1, y1, R1 ) @ #i) ∧
+     (AuthorityGenerated( q, d2, y2, R2 ) @ #j)) ⇒
+    ((((#i = #j) ∧ (d1 = d2)) ∧ (y1 = y2)) ∧ (R1 = R2))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ q d1 d2 y1 y2 R1 R2 #i #j.
+  (AuthorityGenerated( q, d1, y1, R1 ) @ #i) ∧
+  (AuthorityGenerated( q, d2, y2, R2 ) @ #j)
+ ∧
+  ((¬(#i = #j)) ∨ (¬(d1 = d2)) ∨ (¬(y1 = y2)) ∨ (¬(R1 = R2)))"
+*/
+by sorry
+
+lemma Digest_Binds_Query:
+  all-traces
+  "∀ q1 q2 d Q1 Q2 #i #j.
+    ((QueryDigest( q1, d, Q1 ) @ #i) ∧ (QueryDigest( q2, d, Q2 ) @ #j)) ⇒
+    ((Q1 = Q2) ∧ (q1 = q2))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ q1 q2 d Q1 Q2 #i #j.
+  (QueryDigest( q1, d, Q1 ) @ #i) ∧ (QueryDigest( q2, d, Q2 ) @ #j)
+ ∧
+  ((¬(Q1 = Q2)) ∨ (¬(q1 = q2)))"
+*/
+by sorry
+
+lemma No_Double_Accept:
+  all-traces
+  "∀ q d1 d2 y1 y2 #i #j.
+    ((Accept( q, d1, y1 ) @ #i) ∧ (Accept( q, d2, y2 ) @ #j)) ⇒ (#i = #j)"
+/*
+guarded formula characterizing all counter-examples:
+"∃ q d1 d2 y1 y2 #i #j.
+  (Accept( q, d1, y1 ) @ #i) ∧ (Accept( q, d2, y2 ) @ #j) ∧ ¬(#i = #j)"
+*/
+simplify
+solve( (#i < #j)  ∥ (#j < #i) )
+  case case_1
+  solve( Pending( q, d1, Q, pk(x), pk(x.1), pk(x.2) ) ▶₀ #i )
+    case Consumer_Query
+    solve( Pending( ~qid, d2, Q, pk(x), pk(x.1), pk(x.2) ) ▶₀ #j )
+      case Consumer_Query
+      by contradiction /* cyclic */
+    qed
+  qed
+next
+  case case_2
+  solve( Pending( q, d1, Q, pk(x), pk(x.1), pk(x.2) ) ▶₀ #i )
+    case Consumer_Query
+    solve( Pending( ~qid, d2, Q, pk(x), pk(x.1), pk(x.2) ) ▶₀ #j )
+      case Consumer_Query
+      by contradiction /* cyclic */
+    qed
+  qed
+qed
+
+lemma Stable_Authority_Replay:
+  all-traces
+  "∀ q d MA1 MA2 #i #j.
+    ((AuthorityReplay( q, d, MA1 ) @ #i) ∧
+     (AuthorityReplay( q, d, MA2 ) @ #j)) ⇒
+    (MA1 = MA2)"
+/*
+guarded formula characterizing all counter-examples:
+"∃ q d MA1 MA2 #i #j.
+  (AuthorityReplay( q, d, MA1 ) @ #i) ∧ (AuthorityReplay( q, d, MA2 ) @ #j)
+ ∧
+  ¬(MA1 = MA2)"
+*/
+by sorry
+
+/* All wellformedness checks were successful. */
+
+/*
+Generated from:
+Tamarin version 1.12.0
+Maude version 3.5.1
+Git revision: UNKNOWN, branch: UNKNOWN
+Compiled at: 2026-12-09 06:05:56.230097529 UTC
+*/
+
+end

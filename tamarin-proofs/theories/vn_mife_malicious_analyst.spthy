@@ -1,0 +1,125 @@
+theory VN_MIFE_Malicious_Analyst_Minimal
+begin
+
+builtins: signing, hashing
+functions: fadd/2, fkey/1
+
+/*
+  Minimales Theorem-2-Teilmodell, Fall boesartiger Analyst C.
+  Der ehrliche Aggregator V und die Authority fixieren das kanonische Commitment.
+  s = Summe w_i*x_i, rs = Summe w_i*r_i fuer zwei fixe, authentische Records.
+  <s,rs> ist eine starke Normalformabstraktion von g^s*h^rs.
+  y_star = fadd(s,v), R = fadd(rs,rv).
+  Accept wird ausschliesslich von Consumer_Accept mit drei Eq-Signaturguards,
+  Normalformgleichung und konsumiertem Pending erzeugt; der Gegner besitzt skC.
+*/
+
+rule Setup:
+  [ Fr(~skA), Fr(~skC), Fr(~skV) ]
+  --[ Setup() ]->
+  [ !PkA(pk(~skA)), !PkC(pk(~skC)), !PkV(pk(~skV)),
+    !KeyA(~skA), !KeyC(~skC), !KeyV(~skV),
+    Out(<pk(~skA),pk(~skC),pk(~skV)>) ]
+
+restriction Once_Setup:
+  "All #i #j. Setup()@i & Setup()@j ==> #i = #j"
+
+rule Corrupt_Analyst:
+  [ !KeyC(skC) ] --[ RevealAnalyst(skC) ]-> [ Out(skC) ]
+
+restriction Static_Analyst_Corruption:
+  "All sk q d #i #j. RevealAnalyst(sk)@i & ConsumerRequest(q,d)@j ==> #i < #j"
+
+/* Q enthaelt qid, Rollenschluessel und beispielhafte n=2-Auswahl-/Gewichtsdaten. */
+rule Consumer_Query:
+  let Q = <~qid,pkC,pkV,<'P1','P2'>,<'L1','L2'>,<'1','2'>,<~w1,~w2>>
+      d = h(Q)
+  in
+  [ Fr(~qid), Fr(~w1), Fr(~w2), Fr(~s), Fr(~rs),
+    !PkA(pkA), !PkC(pkC), !PkV(pkV) ]
+  --[ ConsumerRequest(~qid,d), QueryDigest(~qid,d,Q) ]->
+  [ Pending(~qid,d,Q,pkA,pkC,pkV), !Canonical(~qid,Q,~s,~rs), Out(Q) ]
+
+rule Authority_Create:
+  let Q = <qid,pkC,pkV,ps,ls,cs,ws>
+      d = h(Q)
+      v = ~v
+      rv = ~rv
+      z = fkey(Q)
+      cmnoise = <v,rv>
+      ystar = fadd(s,v)
+      R = fadd(rs,rv)
+      MA = <d,z,R,cmnoise>
+  in
+  [ In(Q), Fr(~v), Fr(~rv), !Canonical(qid,Q,s,rs), !KeyA(skA) ]
+  --[ AuthorityGenerated(qid,d,ystar,R) ]->
+  [ !AuthorityResponse(qid,Q,d,MA,sign(MA,skA),ystar) ]
+
+rule Authority_Replay:
+  let d = h(Q)
+  in
+  [ In(<'repeat',Q>), !AuthorityResponse(qid,Q,d,MA,sigA,ystar) ]
+  --[ AuthorityReplay(qid,d,MA) ]-> [ Out(<MA,sigA>) ]
+
+restriction Unique_Authority_Per_Qid:
+  "All q d1 d2 y1 y2 R1 R2 #i #j.
+    AuthorityGenerated(q,d1,y1,R1)@i & AuthorityGenerated(q,d2,y2,R2)@j
+    ==> #i = #j"
+
+rule Aggregator_Honest:
+  let Q = <qid,pkC,pkV,ps,ls,cs,ws>
+      d = h(Q)
+      cmagg = <s,rs>
+      MV = <d,cmagg>
+  in
+  [ In(Q), !Canonical(qid,Q,s,rs), !KeyV(skV) ]
+  --[ HonestAggregator(qid,d,cmagg) ]-> [ Out(<MV,sign(MV,skV)>) ]
+
+/* Bewusst keine ehrliche Analyst-Regel: skC ist dem Netzwerk-Angreifer zugaenglich. */
+
+rule Consumer_Accept:
+  let cma = <s,rs>
+      cmn = <vn,rvn>
+      R = fadd(rs,rvn)
+      y = fadd(s,vn)
+      MA = <d,z,R,cmn>
+      MC = <d,y>
+      MV = <d,cma>
+  in
+  [ Pending(qid,d,Q,pkA,pkC,pkV), In(<MA,sigA,MC,sigC,MV,sigV>) ]
+  --[ Eq(verify(sigA,MA,pkA),true),
+      Eq(verify(sigC,MC,pkC),true),
+      Eq(verify(sigV,MV,pkV),true),
+      Accept(qid,d,y) ]->
+  [ Done(qid,d,y), Out(<'accepted',qid,y>) ]
+
+/* Nur Guard-Gleichheit; reduzible verify-Ausdruecke stehen ausschliesslich in Eq-Aktionen. */
+restriction Equality:
+  "All x y #i. Eq(x,y)@i ==> x = y"
+
+rule Consumer_Abort:
+  [ Pending(qid,d,Q,pkA,pkC,pkV) ]
+  --[ Abort(qid,d) ]-> [ DoneAborted(qid,d) ]
+
+lemma Output_Soundness:
+  "All q d y #i. Accept(q,d,y)@i ==>
+     Ex ys R #j. AuthorityGenerated(q,d,ys,R)@j & y = ys"
+
+lemma Authority_Unique:
+  "All q d1 d2 y1 y2 R1 R2 #i #j.
+    AuthorityGenerated(q,d1,y1,R1)@i & AuthorityGenerated(q,d2,y2,R2)@j
+    ==> #i = #j & d1 = d2 & y1 = y2 & R1 = R2"
+
+lemma Digest_Binds_Query:
+  "All q1 q2 d Q1 Q2 #i #j.
+    QueryDigest(q1,d,Q1)@i & QueryDigest(q2,d,Q2)@j ==> Q1 = Q2 & q1 = q2"
+
+lemma No_Double_Accept:
+  "All q d1 d2 y1 y2 #i #j.
+    Accept(q,d1,y1)@i & Accept(q,d2,y2)@j ==> #i = #j"
+
+lemma Stable_Authority_Replay:
+  "All q d MA1 MA2 #i #j.
+    AuthorityReplay(q,d,MA1)@i & AuthorityReplay(q,d,MA2)@j ==> MA1 = MA2"
+
+end

@@ -42,6 +42,7 @@ To avoid introducing an additional entity, our implementation assigns the author
 ## Repository Structure
 ```text
 VN-MIFE-Project/
+├── tamarin-proofs/                 # Tamarin proof checks of output-soundness, query binding, and replay protection
 ├── gofe/                           # Modified version of gofe extended with the VN-MIFE scheme
 ├── vn-mife/                        # Benchmarks and CLI implementation of VN-MIFE
 │   ├── artifact/
@@ -123,3 +124,4 @@ The script saves the compiled files in the same directory and cross-compiles the
 Generative AI assisted in the creation of non-critical boilerplate code components in this project.
 The authors thoroughly reviewed, validated, and, where necessary, corrected all AI generated code prior to integration.
 The authors exclusively developed the conceptual design and implementation of all core components, in particular the cryptographic primitives, protocols, and security relevant mechanisms.
+The authors used generative AI to derive the Tamarin models and proofs from the formal model and proof sketches presented in the paper. All reported proof results were mechanically checked with Tamarin.
